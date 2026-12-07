@@ -115,18 +115,20 @@ def test_run_sh_retorna_erro_para_chamadas_invalidas_de_outro_pwd(args: list[str
 
 
 @pytest.mark.skipif(os.name != "posix", reason="Validacao de ./run.sh exige ambiente Linux/POSIX.")
-def test_run_sh_aceita_sintaxe_flag_igual_valor() -> None:
-    """Garante que --input=... e --output=... sao aceitos sem erro de argumento desconhecido."""
+def test_run_sh_aceita_sintaxe_flag_igual_valor(tmp_path: Path) -> None:
+    """Garante que --input=... e --output=... funcionam de ponta a ponta."""
+    saida = tmp_path / "teste_eq.csv"
     proc = subprocess.run(
         [
             str(RUN_SH),
             "wordcount",
             f"--input={RAIZ / 'data' / 'amostra' / 'titles.txt'}",
-            "--output=/tmp/teste_eq.csv",
+            f"--output={saida}",
         ],
         cwd="/tmp",
         capture_output=True,
         text=True,
         check=False,
     )
-    assert "argumento desconhecido" not in proc.stderr.lower()
+    assert proc.returncode == 0, proc.stderr
+    assert saida.is_file()
