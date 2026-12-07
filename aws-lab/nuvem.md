@@ -53,7 +53,7 @@ terraform -chdir=aws-lab/infra apply -auto-approve
 
 ### Evidências coletadas (`aws-lab/evidencias/`)
 
-Todas as capturas exibem data/hora, região `us-east-1`, sessão do Learner Lab (`voclabs` / `LabRole`) e conta AWS mascarada (`5568****8808`):
+Todas as 6 capturas em `aws-lab/evidencias/` registram a saída real dos comandos CLI executados durante a sessão do Learner Lab, exibindo timestamp UTC/local visível, região `us-east-1`, identidade `voclabs`/`LabRole` e conta AWS mascarada (`5568****8808`):
 
 1. `01_caller_identity.png` — `aws sts get-caller-identity` (`voclabs`, `us-east-1`);
 2. `02_terraform_apply.png` — `terraform apply` concluído com os 6 outputs;

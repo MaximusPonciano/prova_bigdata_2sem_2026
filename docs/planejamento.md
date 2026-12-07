@@ -85,7 +85,12 @@ Arquivo editável: [docs/img/arquitetura.excalidraw](img/arquitetura.excalidraw)
 
 ### 5.2 Revisão pós-implementação (o que mudou e por quê)
 
-*Seção reservada para preenchimento na Fase 5, registrando o que mudou em relação a este planejamento durante a implementação e a execução no AWS Learner Lab.*
+Ao concluir a implementação das Partes A e B, a arquitetura manteve as três fronteiras planejadas (Container Docker offline, Host e AWS Learner Lab), com quatro ajustes práticos descobertos durante os testes reais:
+
+1. **Isolamento de rede do PySpark no container (`SPARK_LOCAL_IP=127.0.0.1`):** sob `docker run --rm --network none`, o Docker não resolve o hostname do container em `/etc/hosts`, causando `UnknownHostException` na subida da JVM do Spark. Fixamos `SPARK_LOCAL_IP=127.0.0.1` no `Dockerfile`, no `run.sh` e em `spark_utils.py`.
+2. **Compatibilidade de `PRINTF` no Spark SQL (`sql.py`):** no Spark 3.5.1, `PRINTF('%.2f', DECIMAL)` lançou `IllegalFormatConversionException`; passamos a somar com precisão exata em `DECIMAL(18, 2)` e converter apenas o resultado final para `DOUBLE` antes da formatação.
+3. **Propagação DNS do bucket CloudFormation (`s3_use_path_style = true`):** na primeira tentativa de `terraform apply`, o `aws_s3_object` falhou tentando resolver o subdomínio virtual-hosted do bucket recém-criado. Ativar `s3_use_path_style = true` em `aws-lab/infra/versions.tf` e referenciar `var.bucket_name` em `locals` (evitando índice `known after apply` no `plan`) resolveu o provisionamento e o `destroy` limpo (`5 destroyed`).
+4. **Encerramento do job no AWS Glue 4.0:** o smoke test com `50.000` eventos revelou que o runner do Glue 4.0 trata `raise SystemExit(0)` no final do script como falha (`SystemExit: 0`). Removemos o `SystemExit(0)` em `aws-lab/job/etl_mercadofacil.py` e adicionamos `repartition("ano_mes")` + `--shuffle-partitions 16`, permitindo que a execução completa sobre os `5.000.000` de eventos concluísse em `SUCCEEDED` (`190s`, `380,0 DPU-s`) e reduzisse em `92,01%` os bytes escaneados no Athena.
 
 ## 6. Riscos e mitigações
 
