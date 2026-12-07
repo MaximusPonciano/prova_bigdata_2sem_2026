@@ -12,37 +12,103 @@ Registro das decisões técnicas tomadas em cada componente da plataforma de dad
 - **O que mudaria em outro cenário:** em produção com múltiplos serviços independentes, eu separaria imagens menores por papel (uma imagem Python slim sem JVM para `api`, `ml` e `nlp`, outra dedicada a jobs Spark com cache de dependências em build multi-stage) e usaria um gerenciador de lockfile com hashes (`uv` ou `pip --require-hashes`) para integridade criptográfica das dependências.
 
 ## wordcount
-*(A preencher na Fase 3)*
+
+- **Problema:** contar a frequência exata de tokens separados por espaço (`str.split()`, case-sensitive) nos títulos de produtos (`titles.txt`), ordenando por contagem decrescente e palavra crescente, deixando explícito o paradigma MapReduce.
+- **Escolha:** implementação em Python puro (`src/mercadofacil/wordcount.py`) estruturada explicitamente em três funções separadas (`mapper` emitindo `(palavra, 1)`, `shuffle_and_group` agrupando listas de ocorrências por chave e `reducer` somando e ordenando por `(-count, word)`).
+- **Alternativas consideradas:** (1) usar `collections.Counter` direto sobre o arquivo inteiro (esconderia as etapas Map/Shuffle/Reduce exigidas como requisito de competência); (2) executar o wordcount em PySpark RDD ou Hadoop Streaming.
+- **Por que a escolha:** `titles.txt` na amostra tem apenas 225 bytes, 10 linhas, 30 tokens e 14 palavras únicas (e em escala de 250 mil produtos ocupa poucos MB). Separar explicitamente `mapper`, `shuffle_and_group` e `reducer` cumpre o paradigma MapReduce exigido sem pagar 5–8 segundos de inicialização da JVM do Spark para processar 225 bytes, garantindo controle total sobre `str.split()` case-sensitive e o desempate lexicográfico (`premium,4` antes de `umbrella,4`).
+- **Limitações e riscos:** `shuffle_and_group` mantém todas as listas de `1` em memória de um único processo; para arquivos de dezenas de GB com vocabulário aberto, o consumo de RAM cresceria linearmente com o número total de tokens (sem *combiner* local nem partições distribuídas).
+- **O que mudaria em outro cenário:** acima de poucos gigabytes de texto não estruturado (ex.: logs ou descrições longas em HDFS/S3), eu moveria o processamento para Spark RDD/MapReduce distribuído com fase de *combiner* antes do shuffle na rede para reduzir tráfego entre nós.
 
 ## stream
-*(A preencher na Fase 3)*
+
+- **Problema:** contabilizar de forma acumulada os eventos por `event_type` em `events.jsonl` consumindo os dados como fluxo contínuo (e não leitura em lote), ordenado por `event_type` crescente.
+- **Escolha:** Apache Spark Structured Streaming (`src/mercadofacil/stream.py`) usando `spark.readStream.schema(SCHEMA_EVENTOS).json(...)` sobre um diretório temporário contendo cópia do arquivo de entrada, agregação `groupBy("event_type").count()`, `writeStream.outputMode("complete").format("memory").trigger(availableNow=True)` com `checkpointLocation` isolado e gravação final ordenada em `event_counts.csv`.
+- **Alternativas consideradas:** (1) leitura linha a linha em Python puro com iterador/gerador; (2) subir um broker Kafka real dentro do container offline.
+- **Por que a escolha:** `events.jsonl` representa eventos sequenciais no tempo (`ts` em passos fixos de 60s; na amostra são 60 eventos: `add_to_cart=14`, `purchase=6`, `view=40`). O Spark Structured Streaming já faz parte do `requirements.txt` (`pyspark==3.5.1`), funciona 100% offline sem precisar de daemon Kafka/ZooKeeper no container e usa a API real de streaming (`readStream` + `writeStream` + checkpoint). Copiar o arquivo de entrada para um `TemporaryDirectory` garante compatibilidade mesmo quando `data/amostra/` é montado em modo somente leitura (`:ro`), e `trigger(availableNow=True)` assegura término determinístico após consumir todo o fluxo.
+- **Limitações e riscos:** o startup da JVM + checkpoint de Structured Streaming adiciona sobrecarga de alguns segundos para arquivos pequenos (7,79 KB na amostra), e o modo `memory` sink não é adequado para fluxos infinitos com milhões de chaves distintas.
+- **O que mudaria em outro cenário:** com eventos chegando em tempo real da loja, eu substituiria a fonte de arquivo por Apache Kafka ou Amazon Kinesis Data Streams, usaria `trigger(processingTime="10 seconds")` com *watermark* sobre `ts` e gravaria o estado em Delta Lake/Parquet ou banco chave-valor com checkpoint durável em S3.
 
 ## NoSQL
-*(A preencher na Fase 3)*
+
+- **Problema:** modelar o catálogo de produtos semiestruturado (`products.json`) em um modelo NoSQL adequado, consultar a contagem de produtos por categoria e garantir integridade *round-trip* (`parse(print(parse(x))) == parse(x)`) com normalização de tipos e ordem fixa de campos.
+- **Escolha:** modelo orientado a documentos implementado em `src/mercadofacil/nosql.py` por meio da classe `ColecaoDocumentos` (índice primário em memória por `product_id` e agregação `contar_por_campo("category")`) combinada com `parse_catalog` e `print_catalog` (normalizando `product_id` para `int`, `price` para `float` e preservando a ordem exata `product_id, category, brand, price, title` com `sort_keys=False`), provada por testes baseados em propriedades com `hypothesis`.
+- **Alternativas consideradas:** (1) banco chave-valor puro (`chave -> string JSON`) sem acesso estruturado aos atributos para agregação; (2) subir uma instância de MongoDB ou TinyDB fora de `requirements.txt`.
+- **Por que a escolha:** produtos de e-commerce têm atributos descritivos naturalmente representados como documentos JSON autossuficientes (na amostra são 10 documentos em 1.488 bytes, distribuídos em `eletronicos: 4`, `livros: 3`, `moda: 3`; em escala são 250 mil documentos em 5 categorias). O modelo documental permite indexação O(1) por `product_id` e agregação direta por `category` sem instalar um servidor externo fora do `requirements.txt`. Manter `sort_keys=False` em `print_catalog` evita quebrar a ordem de campos exigida no *round-trip*, enquanto `escrever_json` aplica `sort_keys=True` na saída final `catalog_query.json`.
+- **Limitações e riscos:** a coleção em memória não oferece persistência transacional nem índices secundários automáticos em disco; em catálogos com milhões de SKUs e atualizações concorrentes, exigiria banco documental dedicado.
+- **O que mudaria em outro cenário:** em produção com catálogo vivo e atributos variáveis por categoria (ex.: voltagem para eletrônicos, tamanho para moda), eu adotaria MongoDB ou Amazon DynamoDB com índice secundário global (GSI) em `category` e validação de schema no ingestion pipeline.
 
 ## RDD
-*(A preencher na Fase 3)*
+
+- **Problema:** somar a receita (`price`) dos eventos `purchase` por `user_id` em `events.jsonl`, listando apenas usuários com ao menos uma compra e ordenando numericamente por `user_id`, usando obrigatoriamente a API de baixo nível do Spark.
+- **Escolha:** API pura de PySpark RDD (`SparkContext.textFile`, `filter`, `map`, `reduceByKey`, `sortByKey` e ação `collect`) em `src/mercadofacil/rdd.py`, convertendo `user_id` para `int` (garantindo ordenação numérica) e `price` para `Decimal(str(price))` antes da soma.
+- **Alternativas consideradas:** (1) usar `SparkSession.read.json` com DataFrames (violaria o requisito explícito de API de baixo nível); (2) acumular `price` como `float` binário IEEE-754.
+- **Por que a escolha:** na amostra de 60 eventos, apenas 6 são `purchase` pertencentes a 6 usuários distintos (`1000`, `1014`, `1024`, `1029`, `1038`, `1049`, totalizando `1816.26`), e em escala o domínio tem 50 usuários (`1000–1049`) concentrando ~500 mil compras. A cadeia `filter -> map -> reduceByKey` faz pré-agregação local por partição antes do shuffle, reduzindo drasticamente os dados trafegados para apenas 50 chaves. Usar `int` na chave garante que `2` venha antes de `10` no `sortByKey`, e `Decimal` elimina erros de centavo de ponto flutuante.
+- **Limitações e riscos:** RDDs em Python passam por serialização entre JVM e workers Python (Py4J/pickle) e não se beneficiam das otimizações do Catalyst nem da execução vetorizada Tungsten dos DataFrames; além disso, `collect()` traz o resultado final para o driver (seguro para 50 usuários, mas arriscado para dezenas de milhões de chaves).
+- **O que mudaria em outro cenário:** sem a exigência didática da API RDD, eu implementaria essa agregação em Spark DataFrames/SQL sobre Parquet (evitando desserialização JSON linha a linha e aproveitando Catalyst/Tungsten) e gravaria o resultado distribuído em storage em vez de usar `collect()`.
 
 ## SQL
-*(A preencher na Fase 3)*
+
+- **Problema:** calcular a receita total por categoria (`category,revenue`) juntando `events.parquet` e `products.parquet` por `product_id` apenas para eventos `purchase`, ordenando por `category` crescente e entregando um único arquivo CSV.
+- **Escolha:** PySpark DataFrames com views temporárias (`events` e `products`) e agregação expressa diretamente em Spark SQL (`src/mercadofacil/sql.py`), somando `CAST(e.price AS DECIMAL(18, 2))`, formatando com `PRINTF('%.2f', CAST(... AS DOUBLE))`, gravando com `coalesce(1)` em pasta temporária e consolidando os `part-*.csv` no arquivo final via `consolidar_csv_spark`.
+- **Alternativas consideradas:** (1) fazer o join em `pandas.merge` (não atenderia ao requisito de competência de API estruturada do Spark em SQL); (2) usar `FORMAT_NUMBER` no SQL (insere vírgula como separador de milhar acima de 999.99, quebrando o formato CSV esperado).
+- **Por que a escolha:** `events.parquet` (5.798 B na amostra) e `products.parquet` (4.068 B) já estão em formato colunar Snappy, permitindo *column pruning* (lê apenas `product_id`, `event_type`, `price` e `category`) e *predicate pushdown* no filtro `event_type = 'purchase'`. Na amostra, o join produz exatamente 3 categorias (`eletronicos: 679.58`, `livros: 885.52`, `moda: 251.16`, soma `1816.26`). Em escala (5M de eventos × 250k produtos), o Catalyst escolhe automaticamente `BroadcastHashJoin` quando a dimensão de produtos cabe em memória. A consolidação com remoção do diretório temporário cumpre a regra de saída em arquivo único.
+- **Limitações e riscos:** `coalesce(1)` concentra toda a escrita final em uma única partição (adequado aqui pois a saída tem no máximo 5 categorias, mas gargalo se a agregação tivesse milhões de linhas). Na validação inicial, `PRINTF('%.2f', DECIMAL)` lançou `IllegalFormatConversionException` no Spark 3.5.1, exigindo o cast para `DOUBLE` apenas após a soma exata em `DECIMAL(18, 2)`.
+- **O que mudaria em outro cenário:** se o resultado agrupado tivesse alta cardinalidade (ex.: receita por SKU × dia com milhões de linhas), eu manteria a saída particionada em Parquet no Data Lake (S3) em vez de consolidar tudo em um único CSV.
 
 ## ML
-*(A preencher na Fase 3)*
+
+- **Problema:** treinar um classificador determinístico de conversão (`converteu`) sobre `features.parquet` e reportar a acurácia no conjunto de teste com 4 casas decimais sem vazamento de alvo (*data leakage*).
+- **Escolha:** `scikit-learn` (`DecisionTreeClassifier(random_state=42)`) com `train_test_split(..., test_size=0.3, random_state=42, shuffle=True)` em `src/mercadofacil/ml.py`, lendo `features.parquet` com `pandas`/`pyarrow` e selecionando explicitamente `["price", "price_ratio", "user_bucket"]` (excluindo `event_type_idx`).
+- **Alternativas consideradas:** (1) incluir todas as colunas numéricas de `features.parquet` (o que incluiria `event_type_idx`, vazando o alvo pois `event_type_idx == 2` equivale a `purchase`/`converteu == 1`); (2) treinar com Spark MLlib (`pyspark.ml`), que não reproduziria o split e a semente exigidos pelo contrato.
+- **Por que a escolha:** o contrato fixa o algoritmo, a ordem exata das 3 features e a semente `42` para reprodutibilidade. Na amostra de 60 linhas (6 positivos e 54 negativos; 42 treino / 18 teste), o modelo obteve acurácia de **`0.9444`** (17 acertos em 18). Ler Parquet diretamente com `pyarrow` leva fração de segundo sem subir JVM.
+- **Limitações e riscos:** com apenas 6 exemplos positivos na amostra (10% da base), a árvore sem `max_depth` tende a sobreajustar e a acurácia isolada pode mascarar baixa revocação na classe minoritária (uma baseline trivial prevendo sempre `0` já acerta ~90% dos eventos). Em escala (5M de linhas), `pandas` + `scikit-learn` em memória única consumiria gigabytes de RAM.
+- **O que mudaria em outro cenário:** em produção com desbalanceamento 9:1 e 5M+ de eventos, eu usaria divisão estratificada ou temporal (`ts`), avaliaria PR-AUC / F1-score além de acurácia, adicionaria regularização (`max_depth`, `min_samples_leaf`, `class_weight="balanced"`) ou modelos de gradient boosting (LightGBM/XGBoost) e distribuiria o treino se o volume ultrapassasse a memória da máquina.
 
 ## NLP
-*(A preencher na Fase 3)*
+
+- **Problema:** contar tokens e classificar o sentimento (`pos`, `neg`, `neu`) de cada avaliação textual em `reviews.jsonl` usando um léxico fixo de 14 palavras positivas e 9 negativas, ordenado por `review_id` crescente.
+- **Escolha:** classificador léxico determinístico em Python puro (`src/mercadofacil/nlp.py`) usando `frozenset` para busca O(1) das palavras positivas e negativas, `len(text.split())` para contagem de tokens e comparação `positivos > negativos` -> `pos`, `negativos > positivos` -> `neg`, empate -> `neu`.
+- **Alternativas consideradas:** (1) usar Spark DataFrames com UDFs para aplicar o léxico; (2) aplicar um modelo pré-treinado de sentimentos (ex.: BERT/VADER/TextBlob).
+- **Por que a escolha:** na amostra, `reviews.jsonl` tem 15 registros (1.787 B) e vocabulário controlado, resultando em `neg: 10`, `neu: 3` e `pos: 2` (5 a 6 tokens por review). O `frozenset` em Python puro executa em milissegundos, funciona 100% offline sem baixar pesos de modelos externos e segue exatamente a regra determinística de léxico do contrato.
+- **Limitações e riscos:** a abordagem puramente léxica ignora negação composta (ex.: `"nao gostei"` conta 1 negativo e 1 positivo, virando `"neu"`, ou `"nao recomendo"` no review `pessimo quebrou rapido nao recomendo` onde `"recomendo"` soma +1 positivo competindo com `"pessimo"`, `"quebrou"` e `"nao"`), não trata sarcasmo, erros ortográficos nem palavras fora da lista de 23 termos.
+- **O que mudaria em outro cenário:** com avaliações reais abertas de clientes em português, eu usaria pré-processamento com tratamento de negação/n-gramas (TF-IDF + Regressão Logística) ou um modelo transformer fine-tuned para português (ex.: BERTimbau) calibrado contra o `rating` real e revisão humana.
 
 ## DW
-*(A preencher na Fase 3)*
+
+- **Problema:** selecionar as top 5 categorias de maior receita a partir de `revenue_by_category.csv`, atribuindo `rank` a partir de 1 e desempatando por `category` crescente.
+- **Escolha:** transformação analítica em Python (`src/mercadofacil/dw.py`) usando `Decimal` para comparação exata de receita, ordenação `(-receita, categoria)`, corte `[:5]` e geração de `top_categories.csv` (`category,revenue,rank`).
+- **Alternativas consideradas:** (1) carregar `revenue_by_category.csv` no Spark SQL com `ROW_NUMBER() OVER (ORDER BY revenue DESC, category ASC)`; (2) ordenar usando `float` nativo em vez de `Decimal`.
+- **Por que a escolha:** a entrada `revenue_by_category.csv` já chega agregada por categoria — na amostra tem apenas 3 linhas (`livros: 885.52`, `eletronicos: 679.58`, `moda: 251.16`) e em escala tem no máximo 5 categorias. Usar Python puro com `Decimal` elimina o custo de subir JVM para ordenar 3 a 5 linhas e garante desempate exato sem imprecisão de ponto flutuante.
+- **Limitações e riscos:** assume que a entrada já está agregada por chave única `category` e cabe em memória; se a tabela de entrada tivesse milhões de chaves sem agregação prévia, perderia paralelismo.
+- **O que mudaria em outro cenário:** em um Data Warehouse corporativo (Redshift, BigQuery ou Snowflake) com múltiplas dimensões (tempo, marca, região), esse ranking seria expresso como *window function* SQL (`DENSE_RANK`/`ROW_NUMBER`) sobre a tabela fato do modelo estrela (`docs/modelo-dimensional.sql`).
 
 ## visualização
-*(A preencher na Fase 3)*
+
+- **Problema:** enriquecer `top_categories.csv` com a participação percentual `pct_share` de cada categoria sobre a soma das receitas do próprio arquivo de entrada, gerando `dashboard_dataset.csv` ordenado por `rank` crescente.
+- **Escolha:** módulo Python (`src/mercadofacil/viz.py`) que soma `Decimal(revenue)` sobre todas as linhas de entrada, calcula `(receita / soma_total) * 100` (tratando `soma_total == 0` defensivamente), formata `revenue` e `pct_share` com 2 casas decimais e grava `dashboard_dataset.csv`. Os gráficos PNG da Parte C serão gerados fora da imagem Docker (no host) via `matplotlib`.
+- **Alternativas consideradas:** (1) usar `pandas` dentro de `viz.py`; (2) gerar os gráficos PNG dentro do próprio estágio `viz` (o que violaria o contrato de `--output` ser um único CSV e exigiria adicionar `matplotlib` fora de `requirements.txt`).
+- **Por que a escolha:** sobre a amostra (3 categorias, soma `1816.26`), o cálculo gera `livros: 48.76%`, `eletronicos: 37.42%` e `moda: 13.83%` (a soma `100.01%` decorre do arredondamento independente em 2 casas decimais previsto em `f"{x:.2f}"`). Python padrão com `csv` e `Decimal` é instantâneo, determinístico e mantém a separação limpa entre preparação tabular do dataset (`viz`) e renderização gráfica (`docs/visualizacao.md`).
+- **Limitações e riscos:** `pct_share` depende estritamente do subconjunto Top 5 presente na entrada (se houver mais de 5 categorias no catálogo, representa a fatia dentro do Top 5, não do total global), e arredondamentos individuais podem somar `99.99%` ou `100.01%`.
+- **O que mudaria em outro cenário:** se o negócio precisasse do percentual sobre o faturamento global (incluindo cauda longa fora do Top 5), eu manteria uma linha sintética `"Outros"` no estágio `dw` antes de calcular `pct_share` e serviria os dados para uma ferramenta de BI interativa (QuickSight, Metabase ou Superset).
 
 ## pipeline integrado
-*(A preencher na Fase 3)*
+
+- **Problema:** orquestrar a execução ponta a ponta dos estágios a partir do diretório bruto (`--input`) e consolidar os indicadores-chave em um único JSON (`pipeline_summary.json`) com 7 chaves obrigatórias ordenadas.
+- **Escolha:** orquestrador em Python (`src/mercadofacil/pipeline.py`) que instancia uma **única `SparkSession` compartilhada** para `stream`, `rdd` e `sql`, executa todos os estágios em um `tempfile.TemporaryDirectory()` isolado (sem gravar nada no diretório de entrada) e agrega o resumo final com as 7 chaves (`categorias_ranqueadas`, `event_counts`, `ml_accuracy`, `products_por_categoria`, `sentiment_counts` sempre inicializado com `neg`, `neu` e `pos`, `top_category`, `usuarios_com_receita`).
+- **Alternativas consideradas:** (1) chamar `./run.sh` via `subprocess` para cada estágio (subiria 3 JVMs Spark separadas, triplicando o tempo de execução); (2) reimplementar a lógica dos estágios duplicada dentro de `pipeline.py` (criaria risco de divergência entre o estágio isolado e o pipeline).
+- **Por que a escolha:** reutilizar diretamente as funções `executar(...)` de cada módulo garante consistência de 100% entre execuções isoladas e integradas (na amostra: `top_category="livros"`, `usuarios_com_receita=6`, `ml_accuracy=0.9444`, `event_counts={"add_to_cart": 14, "purchase": 6, "view": 40}`, `sentiment_counts={"neg": 10, "neu": 3, "pos": 2}`), enquanto compartilhar a `SparkSession` reduz o tempo total no container offline para poucos segundos e o `TemporaryDirectory` funciona mesmo com `--input` montado somente leitura (`:ro`).
+- **Limitações e riscos:** a execução é sequencial em um único processo; se um estágio falhar, o pipeline inteiro aborta sem retomada parcial (*checkpointing* entre tarefas) nem paralelismo entre ramos independentes (`ml`/`nlp`/`nosql` vs. Spark).
+- **O que mudaria em outro cenário:** em ambiente produtivo com múltiplos pipelines e SLAs diários, eu usaria um orquestrador com grafo de dependências (DAG), retentativas e alertas por tarefa — como Apache Airflow, Dagster ou AWS Step Functions disparando jobs Glue independentes em paralelo.
 
 ## api
-*(A preencher na Fase 3)*
+
+- **Problema:** disponibilizar os 4 artefatos consolidados (`revenue_by_category.csv`, `top_categories.csv`, `dashboard_dataset.csv` e `pipeline_summary.json`) em um serviço HTTP concorrente local (`0.0.0.0:8000`), somente leitura, offline, pronto em até 30 segundos, com respostas JSON UTF-8 de chaves ordenadas e erros `404`/`405` padronizados em `{"erro": "..."}`.
+- **Escolha:** servidor multithread usando apenas a biblioteca padrão do Python (`http.server.ThreadingHTTPServer` + `BaseHTTPRequestHandler`) em `src/mercadofacil/api.py`, carregando os 4 arquivos em um `EstadoAPI` imutável em memória na inicialização e tratando `SIGINT`/`SIGTERM` para encerramento limpo.
+- **Alternativas consideradas:** (1) FastAPI + Uvicorn ou Flask + Gunicorn (exigiriam adicionar dependências fora do `requirements.txt` fixado pela prova); (2) `HTTPServer` single-thread (não atenderia requisições simultâneas de forma concorrente).
+- **Por que a escolha:** usar `ThreadingHTTPServer` mantém zero dependências extras fora de `requirements.txt`, sobe em **`111,1 ms`** medidos no container `--network none` (270x abaixo do limite de 30s), suporta requisições concorrentes (validado com 20 requisições simultâneas em 8 threads) e dá controle exato sobre o formato `{"erro": "..."}` nos códigos `404` e `405`, a ordenação das chaves JSON (`sort_keys=True`) e a tipagem (`rank` inteiro vs. `revenue` e `pct_share` strings de 2 casas).
+- **Limitações e riscos:** `ThreadingHTTPServer` cria uma thread por conexão sem pool limitado nem TLS/HTTP2, e recarregar novos arquivos em disco exige reiniciar o processo (snapshot estático na partida).
+- **O que mudaria em outro cenário:** em produção exposta a muitos clientes simultâneos, eu migraria para FastAPI/Starlette sobre Uvicorn/Gunicorn atrás de um proxy reverso (Nginx/ALB), com documentação OpenAPI automática, cache HTTP (`ETag`/`Cache-Control`), autenticação e atualização controlada dos dados (ou leitura de um banco analítico/Redis).
 
 ## Nuvem (AWS)
 *(A preencher na Fase 4: alternativa ao bucket S3 bloqueado, propósito de `raw`/`silver`/`gold`, regras de validação da silver e quarentena, escolha das tabelas gold, tipo e número de workers do Glue Job, organização física comparada no Athena)*

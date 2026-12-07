@@ -50,9 +50,24 @@ Os registros acompanham a linha do tempo de commits do repositório e são atual
 - **Como validei:** Checagem de bytes `LF` em Python, `docker build -t mercadofacil-prova .` (imagem de 1,81 GB), inspeção interna da imagem (`ls -la /app`, `printenv`) e execução de `docker run --rm --network none -w /tmp mercadofacil-prova pytest /app/tests -v` com 13/13 testes verdes.
 - **Registro da conversa:** [docs/ia/sessao-01-planejamento-arquitetura.md](ia/sessao-01-planejamento-arquitetura.md) (Turnos 7 a 9) e [docs/ia/sessao-02-ambiente-docker.md](ia/sessao-02-ambiente-docker.md)
 
+### 4. Implementação, testes e auditoria dos 11 estágios da Parte A (Fase 3)
+
+- **Data:** 07/12/2026 (13:54 a 14:06)
+- **Ferramenta e modelo:** Antigravity (Gemini 4 Neon)
+- **Etapa da prova:** Fase 3 — Parte A (`src/mercadofacil/*.py`, `tests/test_bloco1.py`, `tests/test_bloco2_spark.py`, `tests/test_bloco3_api.py`, `docs/api.md` e 11 entradas em `docs/DECISOES.md`)
+- **Perguntas feitas:**
+  > Esse `run.sh` é pedido na prova? Adiciona uma regra para sempre criar os nomes dos commits seguindo o padrão de Conventional Commits e commita a Fase 2.
+  > Implementa a Fase 3, depois faz uma auditoria e review e espera eu aprovar o commit.
+- **Resumo da resposta:** Implementou os 11 estágios da Parte A respeitando os requisitos de competência (MapReduce explícito, Structured Streaming, modelo documental com *round-trip* provado via `hypothesis`, PySpark RDD puro, Spark SQL com consolidação de `part-*`, `DecisionTreeClassifier` sem `event_type_idx`, classificador léxico, DW, Viz, Pipeline integrado e API HTTP concorrente em `ThreadingHTTPServer`). Corrigiu um erro de `PRINTF` sobre `Decimal` no Spark SQL detectado na primeira execução dos testes, executou a bateria ponta a ponta dos 11 estágios via `/app/run.sh` em `--network none -w /tmp`, escreveu `docs/api.md` com exemplos reais e preencheu as 11 decisões da Parte A em `docs/DECISOES.md`.
+- **O que aproveitei, o que descartei e por quê:**
+  - *Aproveitei:* uso de `Decimal` em `rdd`, `sql`, `dw` e `viz` para evitar drift de centavos, reutilização de uma única `SparkSession` no `pipeline`, prova formal de *round-trip* em `nosql` com `hypothesis`, teste concorrente da `api` com 8 threads e validação real ponta a ponta via `/app/run.sh` offline.
+  - *Descartei:* tentativa inicial de passar `DECIMAL` direto para `PRINTF('%.2f', ...)` no Spark SQL (que gerou `IllegalFormatConversionException`), substituindo por `CAST(SUM(CAST(e.price AS DECIMAL(18, 2))) AS DOUBLE)`.
+- **Como validei:** `docker build -t mercadofacil-prova .`, `docker run --rm --network none -w /tmp mercadofacil-prova pytest /app/tests -v` (28/28 passando em 29,07s), execução isolada dos 11 estágios via `/app/run.sh` (incluindo `/health` em `111,1 ms`, os 5 endpoints e erros `404`/`405`) e auditoria de `CRLF=0`, arquivos únicos (zero `part-*`) e arquivos intocáveis sem alteração.
+- **Registro da conversa:** [docs/ia/sessao-03-parte-a-estagios.md](ia/sessao-03-parte-a-estagios.md)
+
 
 ## Reflexão final (atualizada a cada fase)
 
-- **Onde a IA ajudou:** acelerou a verificação cruzada de detalhes críticos do enunciado (versões de `requirements.txt`, risco de divergência entre PySpark 3.5.1 e Glue 4.0, problema de maiúscula/minúscula em `Arquitetura.png` entre Windows e Linux e erro `UnknownHostException` do PySpark sob `--network none`), além de auxiliar na estruturação do plano em fases e dos testes de ambiente.
-- **Onde a IA errou ou precisou de correção:** na primeira iteração produziu um diagrama carregado demais e inicialmente esqueceu `SPARK_LOCAL_IP=127.0.0.1` no `Dockerfile`, falha detectada ao rodar o teste real do PySpark em `--network none`.
-- **O que eu aprendi:** manter o planejamento versionado antes do código, separar claramente as fronteiras de execução (container offline, host e nuvem AWS) e testar o container desde o início com `--network none` e `-w /tmp` para pegar problemas de portabilidade Windows -> Linux cedo.
+- **Onde a IA ajudou:** acelerou a verificação cruzada de detalhes críticos do enunciado (versões de `requirements.txt`, `Arquitetura.png` vs. `arquitetura.png`, `UnknownHostException` do PySpark sob `--network none`, `sort_keys=False` no `print_catalog` para preservar a ordem dos campos no *round-trip* e erro de tipo do `PRINTF` no Spark SQL), além de estruturar os testes automatizados com `pytest` e `hypothesis`.
+- **Onde a IA errou ou precisou de correção:** na primeira iteração produziu um diagrama carregado demais, esqueceu `SPARK_LOCAL_IP=127.0.0.1` no primeiro `Dockerfile` e usou `PRINTF('%.2f', DECIMAL)` no `sql.py` (erro capturado imediatamente pela bateria de testes no container).
+- **O que eu aprendi:** manter o planejamento versionado antes do código, separar as fronteiras de execução (container offline, host e nuvem AWS) e validar sempre dentro do container real com `--network none` e `-w /tmp`, tanto via `pytest` quanto invocando `./run.sh` isoladamente em cada estágio.
