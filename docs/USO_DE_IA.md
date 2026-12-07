@@ -65,9 +65,39 @@ Os registros acompanham a linha do tempo de commits do repositório e são atual
 - **Como validei:** `docker build -t mercadofacil-prova .`, `docker run --rm --network none -w /tmp mercadofacil-prova pytest /app/tests -v` (28/28 passando em 29,07s), execução isolada dos 11 estágios via `/app/run.sh` (incluindo `/health` em `111,1 ms`, os 5 endpoints e erros `404`/`405`) e auditoria de `CRLF=0`, arquivos únicos (zero `part-*`) e arquivos intocáveis sem alteração.
 - **Registro da conversa:** [docs/ia/sessao-03-parte-a-estagios.md](ia/sessao-03-parte-a-estagios.md)
 
+### 5. Base local da Parte B: Terraform 5.31.0, Job Medalhão e testes offline (Fase 4A)
+
+- **Data:** 07/12/2026 (14:18 a 14:40)
+- **Ferramenta e modelo:** Antigravity (Gemini 4 Neon)
+- **Etapa da prova:** Fase 4A — Parte B Base Local (`aws-lab/infra/*.tf`, `aws-lab/job/etl_mercadofacil.py`, `aws-lab/REGRAS_SILVER.md`, `aws-lab/scripts/*.sh` e `tests/test_aws_job_local.py`)
+- **Perguntas feitas:**
+  > Para iniciar a Fase 4 vou precisar abrir o AWS Academy Learner Lab?
+  > Inicia a Fase 4A seguindo os requisitos e checklists da prova.
+- **Resumo da resposta:** Confirmou que os 70% locais da Parte B podem ser implementados e validados antes de abrir a sessão de 4 horas do Learner Lab. Criou o Terraform fixado em `hashicorp/aws = 5.31.0` (`us-east-1`, `LabRole` por ARN, zero IAM, bucket S3 privado via `aws_cloudformation_stack` com esvaziamento automático via `terraform_data` no `destroy`, Glue Database, Glue Job 4.0 e Glue Crawler com 4 alvos na `gold/`), o job PySpark `etl_mercadofacil.py` compatível com Spark 3.3 e 3.5.1 (sem `awsglue`, com `parse_known_args()` para aceitar flags do Glue), `aws-lab/REGRAS_SILVER.md`, 5 scripts operacionais em `LF` e `tests/test_aws_job_local.py`.
+- **O que aproveitei, o que descartei e por quê:**
+  - *Aproveitei:* leitura inicial de `events.jsonl` em `STRING` com `_corrupt_record` (para distinguir `tipo_invalido` de `campo_obrigatorio_nulo`), `trim(event_id)` antes da deduplicação, `--shuffle-partitions 16` + `repartition("ano_mes").partitionBy("ano_mes")` na tabela `eventos_por_mes`, `var.bucket_name` direto nos locais do Terraform (evitando erro `Invalid index` no `terraform plan`), remoção de `OwnershipControls` redundante no CloudFormation, parametrização do mês em `consultar_athena.sh` e teste automatizado injetando os 6 casos de quarentena e cruzando `gold/receita_por_categoria` contra o estágio `sql` da Parte A.
+  - *Descartei:* indexação direta de `aws_cloudformation_stack.outputs["BucketName"]` durante o `plan` e filtro fixo `2024-06` em `consultar_athena.sh` (que ficaria vazio no smoke test de 50 mil eventos).
+- **Como validei:** `terraform fmt -check`, `terraform init -backend=false` (`v5.31.0`), `terraform validate` (`Success!`), verificação de zero recursos `aws_iam_*`/`aws_s3_bucket` e `CRLF=False` em todos os arquivos, `docker run --rm --network none -w /tmp mercadofacil-prova pytest /app/tests -v` (30/30 passando em 45,42s) e execução direta via CLI de `etl_mercadofacil.py` no container offline.
+- **Registro da conversa:** [docs/ia/sessao-04-parte-b-base-local.md](ia/sessao-04-parte-b-base-local.md)
+
+### 6. Execução real no AWS Academy Learner Lab, evidências e `nuvem.md` (Fase 4B)
+
+- **Data:** 07/12/2026 (15:06 a 15:46)
+- **Ferramenta e modelo:** Antigravity (Gemini 4 Neon)
+- **Etapa da prova:** Fase 4B — AWS Learner Lab (`aws-lab/infra/versions.tf`, `aws-lab/job/etl_mercadofacil.py`, `aws-lab/evidencias/01..06.png`, `aws-lab/nuvem.md` e 6 decisões de Nuvem em `docs/DECISOES.md`)
+- **Perguntas feitas:**
+  > Adiciona nas regras que sempre que implementar algo rode todo o projeto e veja se nada quebrou.
+  > Faz a Fase 4B usando as credenciais temporárias da sessão do AWS Academy Learner Lab.
+- **Resumo da resposta:** Executou todo o ciclo na AWS (`us-east-1`, `voclabs`/`LabRole`): validou `caller-identity`, provisionou a infra via Terraform (`aws_cloudformation_stack` para o bucket privado + correção `s3_use_path_style = true` para evitar atraso de propagação DNS no `aws_s3_object`), fez smoke test de 50k (pegando e corrigindo o erro `SystemExit: 0` do runner do Glue 4.0), subiu os **5 milhões de eventos (`938,7 MiB`)** para `raw/`, rodou o Glue Job 4.0 até `SUCCEEDED` (`190s`, `380 DPU-s`, `2x G.1X`), executou o Crawler, mediu a comparação física no Athena (`2,808 MiB` sem partição vs. `0,224 MiB` particionado = **-92,01%**) e finalizou com esvaziamento + `terraform destroy` (`5 destroyed`). Gerou as 6 evidências mascaradas (`5568****8808`), escreveu `aws-lab/nuvem.md` (incluindo conta ponta a ponta para 1 TB/base e IAM mínimo) e preencheu as 6 decisões de Nuvem em `docs/DECISOES.md`.
+- **O que aproveitei, o que descartei e por quê:**
+  - *Aproveitei:* execução prévia do smoke test de 50k (que evitou perder tempo nos 5M ao capturar `SystemExit: 0`), `s3_use_path_style = true` em `versions.tf`, mascaramento automático de conta/chaves nas 6 evidências, destruição imediata da infra ao fim da sessão e estimativa de custo ancorada nas medições reais (`380 DPU-s`, compressão `14,16%` e redução de `92,01%` no Athena).
+  - *Descartei:* encerrar `etl_mercadofacil.py` com `raise SystemExit(0)` (incompatível com o runner do AWS Glue 4.0).
+- **Como validei:** Inspeção visual das 6 evidências em `aws-lab/evidencias/` (confirmando timestamp, `us-east-1` e conta mascarada), conferência de `Destroy complete!`, `terraform fmt -check`, `terraform validate`, `docker build` + `pytest /app/tests -v` (30/30 passando offline) e `git status` confirmando zero credenciais, zero `terraform.tfvars`, zero `*.tfstate*` e zero `aws-lab/data/` rastreados.
+- **Registro da conversa:** [docs/ia/sessao-05-parte-b-aws-lab.md](ia/sessao-05-parte-b-aws-lab.md)
+
 
 ## Reflexão final (atualizada a cada fase)
 
-- **Onde a IA ajudou:** acelerou a verificação cruzada de detalhes críticos do enunciado (versões de `requirements.txt`, `Arquitetura.png` vs. `arquitetura.png`, `UnknownHostException` do PySpark sob `--network none`, `sort_keys=False` no `print_catalog` para preservar a ordem dos campos no *round-trip* e erro de tipo do `PRINTF` no Spark SQL), além de estruturar os testes automatizados com `pytest` e `hypothesis`.
-- **Onde a IA errou ou precisou de correção:** na primeira iteração produziu um diagrama carregado demais, esqueceu `SPARK_LOCAL_IP=127.0.0.1` no primeiro `Dockerfile` e usou `PRINTF('%.2f', DECIMAL)` no `sql.py` (erro capturado imediatamente pela bateria de testes no container).
-- **O que eu aprendi:** manter o planejamento versionado antes do código, separar as fronteiras de execução (container offline, host e nuvem AWS) e validar sempre dentro do container real com `--network none` e `-w /tmp`, tanto via `pytest` quanto invocando `./run.sh` isoladamente em cada estágio.
+- **Onde a IA ajudou:** acelerou a verificação cruzada de detalhes críticos do enunciado (versões de `requirements.txt`, `Arquitetura.png` vs. `arquitetura.png`, `UnknownHostException` do PySpark sob `--network none`, `PRINTF` de `Decimal` no Spark SQL, contorno da SCP do Learner Lab via CloudFormation e diagnóstico imediato do `s3_use_path_style` e do `SystemExit: 0` no Glue 4.0), além de estruturar os testes automatizados e a conta de custos extrapolada a partir de dados reais.
+- **Onde a IA errou ou precisou de correção:** na primeira iteração produziu um diagrama carregado demais, esqueceu `SPARK_LOCAL_IP=127.0.0.1` no primeiro `Dockerfile`, usou `PRINTF('%.2f', DECIMAL)` no `sql.py` e deixou `raise SystemExit(0)` no `etl_mercadofacil.py` — erros capturados cedo pelos testes offline e pelo smoke test de 50k na AWS.
+- **O que eu aprendi:** validar sempre no ambiente real de execução (container `--network none -w /tmp` na Parte A; smoke test reduzido antes dos 5M e `terraform destroy` imediato na Parte B), isolar segredos/estado fora do Git e basear decisões técnicas e estimativas de custo em medições reais.
