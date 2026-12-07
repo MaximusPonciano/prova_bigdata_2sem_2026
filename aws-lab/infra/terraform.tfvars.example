@@ -1,0 +1,11 @@
+# Copie este arquivo para terraform.tfvars (ignorado pelo Git) e preencha
+# com os dados reais da sua sessao no AWS Academy Learner Lab.
+# NUNCA versione terraform.tfvars nem credenciais AWS.
+
+aws_region             = "us-east-1"
+lab_role_arn           = "arn:aws:iam::000000000000:role/LabRole"
+bucket_name            = "mercadofacil-datalake-seu-ra"
+project_prefix         = "mercadofacil"
+database_name          = "mercadofacil_gold"
+glue_worker_type       = "G.1X"
+glue_number_of_workers = 2
