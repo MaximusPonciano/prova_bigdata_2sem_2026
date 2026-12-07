@@ -8,7 +8,7 @@
 
 ## Turno 1 — Pergunta (`2026-12-07 14:18 -03:00`)
 
-Para iniciar a Fase 4 vou precisar abrir o AWS Academy Learner Lab agora?
+Confirma se consigo implementar e validar os 70% locais da Parte B sem abrir a sessão do AWS Academy Learner Lab ainda.
 
 ### Resposta do Assistente
 
@@ -18,7 +18,7 @@ Esclareceu que a Fase 4A cobre os 70% locais da Parte B (Terraform validado com 
 
 ## Turno 2 — Pergunta (`2026-12-07 14:31 -03:00`)
 
-Inicia a Fase 4A seguindo os checklists da prova.
+Implementa a base local da Parte B: Terraform fixado em `hashicorp/aws 5.31.0` (`us-east-1`, `LabRole` por ARN, zero criação de IAM e contorno para a SCP de `aws_s3_bucket`), job PySpark Medalhão (`raw` -> `silver` + `quarentena` com motivo -> `gold` com `receita_por_categoria`, 2ª tabela de negócio e par físico para o Athena) compatível com Glue 4.0 e Docker local, `REGRAS_SILVER.md`, scripts em `LF` e testes injetando registros inválidos no container.
 
 ### Resposta do Assistente
 
@@ -31,7 +31,7 @@ Inicia a Fase 4A seguindo os checklists da prova.
 
 ## Turno 3 — Pergunta (`2026-12-07 14:43 -03:00`)
 
-Faz o review técnico da Fase 4A usando os requisitos da prova e aplica as correções encontradas.
+Faz um review técnico rigoroso da infraestrutura, do job e dos scripts antes do commit e aplica qualquer ajuste preventivo para não perder tempo na sessão do Lab.
 
 ### Resposta do Assistente
 

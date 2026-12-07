@@ -8,7 +8,7 @@
 
 ## Turno 1 — Pergunta (`2026-12-07 13:44 -03:00`)
 
-Esse `run.sh` é pedido na prova? Adiciona uma regra para sempre criar os nomes dos commits seguindo o padrão de Conventional Commits e commita a Fase 2.
+Confirma se o `run.sh` é obrigatório na correção automática, adiciona uma regra no meu fluxo para padronizar todos os commits com Conventional Commits e commita a Fase 2 com bit executável `100755` no `run.sh`.
 
 ### Resposta do Assistente
 
@@ -18,7 +18,7 @@ Confirmou que `run.sh` é exigência obrigatória da Seção 3 do `README.md`, r
 
 ## Turno 2 — Pergunta (`2026-12-07 13:50 -03:00`)
 
-Me manda o plano novamente atualizado e implementa a Fase 3. Depois de finalizar, faz uma auditoria e review e espera eu aprovar antes do commit.
+Implementa os 11 estágios da Parte A em 3 blocos (`wordcount/nosql/ml/nlp` -> `stream/rdd/sql` -> `dw/viz/pipeline/api`) respeitando o paradigma exigido em cada tema, consolidação de `part-*` em arquivo único, prova *round-trip* de `nosql`, API somente leitura concorrente e testes completos offline no Docker; depois faz uma auditoria completa e aguarda minha aprovação antes do commit.
 
 ### Resposta do Assistente
 

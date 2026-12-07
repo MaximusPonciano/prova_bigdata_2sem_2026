@@ -38,7 +38,7 @@ Confirmou a Fase 1 concluída no commit `d766ddd` enviado a `origin/master`, e v
 
 ## Turno 4 — Pergunta (`2026-12-07 13:29 -03:00`)
 
-Iniciar a Fase 2: construir a base Linux reprodutível exigida pela suíte automática.
+Monta a base Linux reprodutível no `Dockerfile` (`python:3.10-slim` + JDK 17 + `requirements.txt` exatos) com `.dockerignore`, `.gitattributes` travando `LF` e `run.sh` independente de `pwd`, e já valida tudo dentro do container com `--network none -w /tmp`.
 
 ### Resposta do Assistente
 
@@ -51,7 +51,7 @@ Iniciar a Fase 2: construir a base Linux reprodutível exigida pela suíte autom
 
 ## Turno 5 — Pergunta (`2026-12-07 13:39 -03:00`)
 
-Verifica a prova e o que foi implementado nessa Fase 2 e aplica os ajustes encontrados.
+Audita tudo o que foi feito na Fase 2 contra o enunciado, corrige eventuais brechas de argumento no `run.sh` e valida `JAVA_HOME` nos testes antes de seguirmos.
 
 ### Resposta do Assistente
 

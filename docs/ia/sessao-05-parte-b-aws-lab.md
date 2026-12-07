@@ -8,7 +8,7 @@
 
 ## Turno 1 — Pergunta (`2026-12-07 15:06 -03:00`)
 
-Adiciona nas regras do projeto que sempre que implementar algo rode todo o projeto e veja se nada quebrou.
+Adiciona nas regras do projeto a obrigação de rodar a bateria completa de regressão (build + `pytest` offline no Docker, `LF`, `terraform fmt/validate` e conferência dos intocáveis) sempre que implementar ou alterar algo.
 
 ### Resposta do Assistente
 
@@ -18,7 +18,7 @@ Adicionou a regra de verificação de regressão obrigatória (build + `pytest` 
 
 ## Turno 2 — Pergunta (`2026-12-07 15:16 -03:00`)
 
-Faz a Fase 4B usando as credenciais temporárias da sessão do AWS Academy Learner Lab.
+Usando estas credenciais temporárias do AWS Academy Learner Lab (`us-east-1`), valida a identidade, provisiona a infra via Terraform, faz primeiro um smoke test com volume reduzido antes de subir os 5M de eventos, roda o Glue Job 4.0 até `SUCCEEDED` e o Crawler, executa as consultas comparativas no Athena, gera as 6 evidências mascarando conta/chaves com timestamp visível, executa `terraform destroy` limpo e documenta `aws-lab/nuvem.md` + as 6 decisões AWS.
 
 ### Resposta do Assistente
 

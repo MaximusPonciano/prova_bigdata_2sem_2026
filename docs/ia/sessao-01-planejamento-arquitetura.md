@@ -9,13 +9,13 @@
 
 ## Turno 1 — Pergunta (`2026-12-07 12:04 -03:00`)
 
-Me ajuda a revisar `docs/planejamento.md` e `docs/img/arquitetura.excalidraw` de acordo com os requisitos da prova. Não copia o diagrama de referência abaixo, quero melhorar o meu próprio com base nele.
+Revisa o `docs/planejamento.md` e o meu `docs/img/arquitetura.excalidraw` frente aos contratos da prova. Não copia o diagrama de referência abaixo — quero melhorar a minha própria estrutura mantendo as 3 colunas (origem, local/nuvem e consumo), separando o que roda no container offline do que roda no host e na AWS.
 
 > *[Anexo omitido por tamanho: JSON Excalidraw de referência com 84 elementos]*
 
 ### Turno 2 — Complemento (`2026-12-07 12:08 -03:00`)
 
-Não precisa gerar a imagem PNG por script, eu exporto direto no Excalidraw.
+Não precisa gerar a imagem PNG por script; eu exporto direto no Excalidraw.
 
 ### Resposta do Assistente
 
@@ -26,7 +26,7 @@ Não precisa gerar a imagem PNG por script, eu exporto direto no Excalidraw.
 
 ## Turno 3 — Pergunta (`2026-12-07 12:39 -03:00`)
 
-Por que ficou com essa cara de IA?
+O diagrama e o texto ficaram com cara de IA (banner escuro, caixas cheias de texto, travessões e roxo). Me explica por que isso aconteceu e como evitar.
 
 ### Resposta do Assistente
 
@@ -36,7 +36,7 @@ Listou os principais fatores visuais e textuais: cabeçalho escuro de dashboard 
 
 ## Turno 4 — Pergunta (`2026-12-07 12:40 -03:00`)
 
-Usa esse repo para corrigir o layout: `https://github.com/jakubkrehel/make-interfaces-feel-better`
+Refaz o layout do diagrama aplicando agrupamento por espaço e escala de espaçamento de `https://github.com/jakubkrehel/make-interfaces-feel-better`.
 
 ### Resposta do Assistente
 
@@ -46,7 +46,7 @@ Reestruturou `docs/img/arquitetura.excalidraw` reduzindo de 121 para 86 elemento
 
 ## Turno 5 — Pergunta (`2026-12-07 12:43 -03:00`)
 
-Ajusta o diagrama e o `docs/planejamento.md` com base nesses repos (`make-interfaces-feel-better`, `better-icons`, `anti-ai-slop-writing`, `no-ai-slop`, `superdesign-skill` e `humanizer`).
+Enxuga a redação de `docs/planejamento.md` tirando linguagem artificial (`anti-ai-slop-writing`, `no-ai-slop`, `humanizer`) e ajusta o diagrama com esses repositórios de design.
 
 ### Resposta do Assistente
 
@@ -56,7 +56,7 @@ Reescreveu `docs/planejamento.md` removendo travessões ornamentais, linhas divi
 
 ## Turno 6 — Pergunta (`2026-12-07 12:48 -03:00`)
 
-Agora aplica o `nextlevelbuilder/ui-ux-pro-max-skill` no layout do diagrama.
+Aplica um sistema visual técnico com paleta semântica e grid de 8px (`nextlevelbuilder/ui-ux-pro-max-skill`) no layout do diagrama.
 
 ### Resposta do Assistente
 
@@ -66,17 +66,17 @@ Aplicou um design system específico de engenharia de dados no `docs/img/arquite
 
 ## Turno 7 — Pergunta (`2026-12-07 12:53 -03:00`)
 
-Faz uma análise da prova e do que eu já tenho até agora e monta um plano de ação.
+Faz uma auditoria completa do que já existe no repositório frente aos requisitos das Partes A, B e C e monta um plano em fases priorizando fechar a Parte A e os 70% locais da Parte B antes de abrir a sessão de 4h do AWS Learner Lab.
 
 ### Resposta do Assistente
 
-Auditou o repositório Git, os arquivos do enunciado e as ferramentas instaladas localmente, gerando um plano de ação em 6 fases (Parte A, Parte B base local + sessão AWS de 4h, Parte C e Entrega via PR). Destacou dois achados críticos: `docs/img/Arquitetura.png` salvo com inicial maiúscula (risco no Linux) e ausência de `docker` e `java` no PATH do Windows.
+Auditou o repositório Git, os arquivos do enunciado e as ferramentas instaladas localmente, gerando o plano de ação detalhado em 6 fases (Parte A, Parte B base local + sessão AWS de 4h, Parte C e Entrega via PR) registrado na íntegra em [plano-de-acao-detalhado.md](plano-de-acao-detalhado.md). Destacou dois achados críticos: `docs/img/Arquitetura.png` salvo com inicial maiúscula (risco no Linux) e ausência de `docker` e `java` no PATH do Windows.
 
 ---
 
 ## Turno 8 — Pergunta (`2026-12-07 13:00 -03:00`)
 
-Conclui a Fase 1 e depois vamos instalar o Docker e o Java.
+Conclui a Fase 1 normalizando o `arquitetura.png` para minúsculas e enviando o planejamento ao fork antes de qualquer código, e depois me passa como validar Docker e JDK 17 no Windows.
 
 ### Resposta do Assistente
 
